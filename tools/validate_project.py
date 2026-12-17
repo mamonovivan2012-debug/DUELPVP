@@ -6,6 +6,16 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 errors = []
+
+# A Git LFS pointer is not a usable Godot texture/model/audio resource.
+binary_exts = {'.png', '.jpg', '.jpeg', '.glb', '.wav'}
+for path in ROOT.rglob('*'):
+    if path.is_file() and path.suffix.lower() in binary_exts:
+        try:
+            if path.read_bytes()[:80].startswith(b'version https://git-lfs.github.com/spec/v1'):
+                errors.append(f'Unhydrated Git LFS pointer: {path.relative_to(ROOT)} (run: git lfs pull)')
+        except OSError as exc:
+            errors.append(f'Cannot read asset {path.relative_to(ROOT)}: {exc}')
 script = ROOT / 'scripts/main.gd'
 scene = ROOT / 'scenes/main.tscn'
 project = ROOT / 'project.godot'
@@ -92,19 +102,29 @@ try:
             continue
         with Image.open(path) as image:
             if image.mode != 'RGBA':
-                errors.append(f'Unexpected 4K sprite format for {name}: {image.mode} {image.size}')
+                errors.append(f'Unexpected character sprite format for {name}: {image.mode} {image.size}')
+    for name in ('arena.png',):
+        path = ROOT / 'assets' / name
+        if path.is_file():
+            with Image.open(path) as image:
+                if image.width < 3840:
+                    errors.append(f'Arena texture is not 4K width: {name} {image.size}')
+    for name in ('citadel.jpg', 'forest.jpg', 'abyss.jpg'):
+        path = ROOT / 'assets' / 'arenas' / name
+        if not path.is_file():
+            errors.append(f'Missing arena texture: assets/arenas/{name}')
+            continue
+        with Image.open(path) as image:
+            if image.width < 3840:
+                errors.append(f'Arena texture is not 4K width: {name} {image.size}')
 except ImportError:
-    print('NOTE: Pillow unavailable; image checks skipped.')
+    print('NOTE: Pillow unavailable; image dimension checks skipped.')
 
 if errors:
     print('STATIC VALIDATION FAILED:')
     for error in errors:
         print(' -', error)
     sys.exit(1)
-for name in ('citadel.jpg', 'forest.jpg', 'abyss.jpg'):
-    path = ROOT / 'assets' / 'arenas' / name
-    if not path.is_file():
-        errors.append(f'Missing 4K arena texture: assets/arenas/{name}')
 if (ROOT / 'assets' / 'bot.png').exists():
     errors.append('Unused pixel-art placeholder assets/bot.png was not removed')
 print('Static validation passed: typed signatures, resources, delimiters, ArenaDuel 1.0 features, and 4K texture assets.')
