@@ -1,0 +1,78 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+
+jobs:
+  export-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Godot 4.3 and export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -O godot.zip
+          unzip -q godot.zip -d godot
+          chmod +x godot/Godot_v4.3-stable_linux.x86_64
+          wget -q https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz -O templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          unzip -q templates.tpz -d templates
+          cp -r templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+
+      - name: Static project validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/validate_project.py
+
+      - name: Import resources and validate project scripts
+        shell: bash
+        run: |
+          set -o pipefail
+          godot/Godot_v4.3-stable_linux.x86_64 --headless --editor --path . --quit 2>&1 | tee editor-import.log
+
+      - name: Smoke test main scene
+        shell: bash
+        run: |
+          set -o pipefail
+          godot/Godot_v4.3-stable_linux.x86_64 --headless --path . --quit-after 5 2>&1 | tee runtime-smoke.log
+
+      - name: Upload diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArenaDuel-CI-Logs
+          path: |
+            editor-import.log
+            runtime-smoke.log
+          if-no-files-found: ignore
+
+      - name: Export self-contained Windows EXE
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot/Godot_v4.3-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" build/ArenaDuel.exe
+          test -s build/ArenaDuel.exe
+          # PCK is embedded by export_presets.cfg; fail if a sidecar is unexpectedly emitted.
+          test ! -f build/ArenaDuel.pck
+          ls -lh build/ArenaDuel.exe
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArenaDuel-Windows
+          path: build/ArenaDuel.exe
+          if-no-files-found: error
