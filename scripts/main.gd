@@ -88,11 +88,13 @@ var music_volume: float = 0.55
 var sfx_volume: float = 0.8
 var shadow_trail_timer: Array[float] = [0.0, 0.0]
 var fighter_motion: Array[float] = [0.0, 0.0]
-var fighter_anim_time: Array[float] = [0.0, 0.0]\nvar hit_flash: Array[float] = [0.0, 0.0]
+var fighter_anim_time: Array[float] = [0.0, 0.0]
+var hit_flash: Array[float] = [0.0, 0.0]
 var fighter_sprites: Array[Sprite2D] = []
 var fighter_materials: Array[ShaderMaterial] = []
 const CHAPTER_NAMES: Array[String] = ["I · Падение крепости", "II · Кража печати", "III · Проклятый лес", "IV · Клятва Стража", "V · Сердце тьмы"]
-const CHAPTER_HEROES: Array[int] = [0, 1, 2, 3, 0]\nconst CHAPTER_OPPONENTS: Array[int] = [1, 2, 3, 0, 4]
+const CHAPTER_HEROES: Array[int] = [0, 1, 2, 3, 0]
+const CHAPTER_OPPONENTS: Array[int] = [1, 2, 3, 0, 4]
 const CHAPTER_STORIES: Array[String] = [
     "Крепость Эйрхольм пала за одну ночь. Рыцарь возвращается к разрушенным воротам и находит следы тьмы, которой не было в старых хрониках. На дороге ему встречается Разбойник — и у каждого своя версия случившегося.",
     "Разбойник признаётся: он украл древнюю печать не ради золота. Кто-то обещал ему вернуть человека, которого он потерял. Но печать оказалась ключом к тому, что должно было оставаться запертым.",
