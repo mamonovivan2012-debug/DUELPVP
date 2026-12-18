@@ -201,13 +201,22 @@ func sync(g: Node) -> void:
         for k in range(5):
             s.get_child(k).visible = k == archetype
         var moving: bool = g.fighter_motion[i] > 0.0
-        var step: float = sin(t * (10.0 if moving else 2.0))
-        var lunge: float = g.attack_flash[i] / 0.22
+        var step: float = sin(t * (11.5 if moving else 2.0) + float(i) * 0.7)
+        var attack_ratio: float = clampf(g.attack_flash[i] / 0.22, 0.0, 1.0)
+        var attack_progress: float = 1.0 - attack_ratio
+        var attack_pose: float = sin(attack_progress * PI)
+        var hit_ratio: float = clampf(g.hit_flash[i] / 0.28, 0.0, 1.0)
         var float_y: float = 0.3 if hero == 4 else 0.0
-        s.position = w(p, float_y + absf(step) * (0.18 if moving else 0.04))
-        s.position += Vector3(g.facing[i].x, 0, g.facing[i].y) * sin(lunge * PI) * 0.5
-        s.rotation = Vector3(-0.3, g.facing[i].x * 0.6, (step * 0.07 if moving else 0.0) - g.facing[i].x * lunge * 0.3)
-        s.scale = Vector3.ONE * (2.9 if g.attack_flash[1 - i] <= 0.1 else 2.7)
+        var walk_bob: float = absf(step) * (0.25 if moving else 0.035)
+        var forward: Vector3 = Vector3(g.facing[i].x, 0, g.facing[i].y)
+        s.position = w(p, float_y + walk_bob + attack_pose * 0.10)
+        s.position += forward * (attack_pose * 0.62 - hit_ratio * 0.22)
+        var body_lean: float = (step * 0.10 if moving else 0.015 * sin(t * 2.0))
+        body_lean -= attack_pose * 0.22
+        body_lean += hit_ratio * 0.16
+        s.rotation = Vector3(-0.3 - attack_pose * 0.10, g.facing[i].x * 0.6, body_lean - g.facing[i].x * attack_pose * 0.22)
+        var body_scale: float = 2.9 + attack_pose * 0.10 - hit_ratio * 0.08
+        s.scale = Vector3(body_scale * (1.0 + absf(step) * 0.018), body_scale * (1.0 - attack_pose * 0.035), body_scale)
         _add(_cyl(0.6, 0.6, 0.02), w(p, 0.03), _mat(Color(0.2, 0.7, 1, 0.45) if i == 0 else Color(1, 0.25, 0.2, 0.45)), fx_root)
     if not fighting: return
     for z in g.dark_zones:

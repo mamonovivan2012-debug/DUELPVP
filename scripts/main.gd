@@ -1,21 +1,17 @@
 extends Node2D
 
-const ARENA: Texture2D = preload("res://assets/arena.png")
 const CHAR_TEXTURES: Array[Texture2D] = [
     preload("res://assets/hero_red.png"),
     preload("res://assets/hero_blue.png"),
     preload("res://assets/hero_druid.png"),
     preload("res://assets/hero_guardian.png"),
-    preload("res://assets/hero_dark_prince.png"),
-    preload("res://assets/hero_red.png"),
-    preload("res://assets/hero_blue.png")
+    preload("res://assets/hero_dark_prince.png")
 ]
-const CHAR_NAMES: Array[String] = ["Рыцарь", "Разбойник", "Друид", "Страж", "Тёмный принц", "Солнечный паладин", "Кибер-ниндзя"]
-const ABILITY_NAMES: Array[String] = ["Рывок возмездия", "Двойной выпад", "Корни древних", "Гнев земли", "Владения бездны", "Рывок света", "Импульсный выпад"]
-const CHAR_COLORS: Array[Color] = [Color("#d65b43"), Color("#56b6a0"), Color("#8bbd62"), Color("#d5a64d"), Color("#9b72d6"), Color("#ffd36a"), Color("#59d8ff")]
-const ARENA_NAMES: Array[String] = ["Крепость Эйрхольм", "Проклятый лес", "Разлом бездны"]
+const CHAR_NAMES: Array[String] = ["Рыцарь", "Разбойник", "Друид", "Страж", "Тёмный принц"]
+const ABILITY_NAMES: Array[String] = ["Рывок возмездия", "Двойной выпад", "Корни древних", "Гнев земли", "Владения бездны"]
+const CHAR_COLORS: Array[Color] = [Color("#d65b43"), Color("#56b6a0"), Color("#8bbd62"), Color("#d5a64d"), Color("#9b72d6")]
 
-enum Mode { MENU, LOCAL, BOT, ONLINE, CAMPAIGN }
+enum Mode { MENU, LOCAL, BOT, CAMPAIGN }
 var mode: int = Mode.MENU
 var p1: Vector2 = Vector2(500, 470)
 var p2: Vector2 = Vector2(1100, 470)
@@ -33,7 +29,7 @@ var dark_zone_ticks: Array[float] = [0.0, 0.0]
 var bot_level: int = 1
 var char1: int = 0
 var char2: int = 1
-var arena_index: int = 0
+var arena_index: int = 0 # Arena selection is intentionally disabled in 1.7.
 var projectiles: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var view: Node3D
@@ -43,8 +39,6 @@ var hint_label: Label
 var bot_think: float = 0.0
 var bot_dir: Vector2 = Vector2.ZERO
 var last_p1: Vector2 = Vector2.ZERO
-var peer: ENetMultiplayerPeer
-var net_send_timer: float = 0.0
 var status_text: String = "Выбери режим"
 var menu_layer: CanvasLayer
 var game_layer: CanvasLayer
@@ -60,10 +54,8 @@ var timer_label: Label
 var status_label: Label
 var menu_panel: PanelContainer
 var bot_option: OptionButton
-var ip_input: LineEdit
 var char1_option: OptionButton
 var char2_option: OptionButton
-var arena_option: OptionButton
 var campaign_option: OptionButton
 var chapter_panel: PanelContainer
 var settings_panel: PanelContainer
@@ -96,11 +88,11 @@ var music_volume: float = 0.55
 var sfx_volume: float = 0.8
 var shadow_trail_timer: Array[float] = [0.0, 0.0]
 var fighter_motion: Array[float] = [0.0, 0.0]
-var fighter_anim_time: Array[float] = [0.0, 0.0]
+var fighter_anim_time: Array[float] = [0.0, 0.0]\nvar hit_flash: Array[float] = [0.0, 0.0]
 var fighter_sprites: Array[Sprite2D] = []
 var fighter_materials: Array[ShaderMaterial] = []
 const CHAPTER_NAMES: Array[String] = ["I · Падение крепости", "II · Кража печати", "III · Проклятый лес", "IV · Клятва Стража", "V · Сердце тьмы"]
-const CHAPTER_HEROES: Array[int] = [0, 1, 2, 3, 4]
+const CHAPTER_HEROES: Array[int] = [0, 1, 2, 3, 0]\nconst CHAPTER_OPPONENTS: Array[int] = [1, 2, 3, 0, 4]
 const CHAPTER_STORIES: Array[String] = [
     "Крепость Эйрхольм пала за одну ночь. Рыцарь возвращается к разрушенным воротам и находит следы тьмы, которой не было в старых хрониках. На дороге ему встречается Разбойник — и у каждого своя версия случившегося.",
     "Разбойник признаётся: он украл древнюю печать не ради золота. Кто-то обещал ему вернуть человека, которого он потерял. Но печать оказалась ключом к тому, что должно было оставаться запертым.",
@@ -108,7 +100,7 @@ const CHAPTER_STORIES: Array[String] = [
     "Страж хранит клятву, данную при основании королевства. Он знает, что печать создавалась не для уничтожения тьмы, а для разделения двух сущностей. Теперь клятва требует от него невозможного.",
     "Тёмный принц открывает последнюю дверь. За чудовищной территорией скрывается не завоеватель, а тот, чью сущность раскололи ради спасения королевства. Финал решит, что останется от мира — и от него самого."
 ]
-const CHAPTER_BOSSES: Array[String] = ["Пепельный капитан", "Хранитель печати", "Страж корней", "Первый рыцарь", "Отражение принца"]
+const CHAPTER_BOSSES: Array[String] = ["Пепельный капитан", "Хранитель печати", "Страж корней", "Первый рыцарь", "Тёмный принц"]
 
 func _ready() -> void:
     # Keep a visible fallback if a resource or UI setup fails instead of leaving
@@ -283,30 +275,17 @@ func _build_ui() -> void:
     var campaign := _add_button(vb, "СЮЖЕТНАЯ КАМПАНИЯ  %d/5" % campaign_unlocked, _open_chapters)
     campaign.custom_minimum_size.y = 76
     campaign.add_theme_font_size_override("font_size", 25)
-    for entry in [["Бой против бота", _start_bot], ["Дуэль на двоих", _start_local], ["Обучение", _start_training], ["Создать сетевую комнату", _host_online]]:
+    for entry in [["Бой против бота", _start_bot], ["Дуэль на двоих", _start_local], ["Обучение", _start_training]]:
         _add_button(vb, entry[0], entry[1]).add_theme_font_size_override("font_size", 21)
-    var net := HBoxContainer.new()
-    vb.add_child(net)
-    ip_input = LineEdit.new()
-    ip_input.placeholder_text = "IP компьютера-хоста"
-    ip_input.text = "127.0.0.1"
-    ip_input.custom_minimum_size = Vector2(210, 42)
-    net.add_child(ip_input)
-    _add_button(net, "Подключиться", _join_online).size_flags_horizontal = Control.SIZE_EXPAND_FILL
     var bottom := HBoxContainer.new()
     bottom.alignment = BoxContainer.ALIGNMENT_CENTER
     bottom.add_theme_constant_override("separation", 14)
     page.add_child(bottom)
-    arena_option = OptionButton.new()
-    for i in range(ARENA_NAMES.size()): arena_option.add_item(ARENA_NAMES[i], i)
-    arena_option.select(arena_index)
-    arena_option.item_selected.connect(func(index: int) -> void: arena_index = index)
-    bottom.add_child(arena_option)
     bot_option = OptionButton.new()
     for level in ["Бот: лёгкий", "Бот: средний", "Бот: сложный"]: bot_option.add_item(level)
     bot_option.select(1)
     bottom.add_child(bot_option)
-    for c in [arena_option, bot_option, ip_input]: _skin(c)
+    for c in [bot_option]: _skin(c)
     _add_button(bottom, "Книга персонажей", _open_codex)
     _add_button(bottom, "Звук", _open_settings)
     _add_button(bottom, "Выход", func(): get_tree().quit())
@@ -340,7 +319,7 @@ func _build_ui() -> void:
     info.name = "ChapterInfo"
     info.text = CHAPTER_STORIES[min(campaign_unlocked - 1, 4)]
     info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    info.custom_minimum_size = Vector2(550, 130)
+    info.custom_minimum_size = Vector2(550, 200)
     cv.add_child(info)
     _add_button(cv, "НАЧАТЬ ГЛАВУ", _start_selected_chapter)
     _add_button(cv, "НАЗАД", _close_chapters)
@@ -545,22 +524,22 @@ func _build_ui() -> void:
     hint_label.add_theme_color_override("font_outline_color", Color.BLACK)
     hint_label.add_theme_constant_override("outline_size", 8)
     hud.add_child(hint_label)
-    var back = Button.new()
-    _skin(back)
-    back.text = "В МЕНЮ"
-    back.position = Vector2(18, 18)
-    back.pressed.connect(_back_menu)
-    hud.add_child(back)
 
 func _show_chapter_info(index: int) -> void:
     var info: Label = chapter_panel.find_child("ChapterInfo", true, false) as Label
     if info != null:
-        info.text = CHAPTER_STORIES[index] if index < campaign_unlocked else "Эта глава пока закрыта. Пройди предыдущую главу, чтобы открыть её."
+        if index < campaign_unlocked:
+            var opponent_name: String = CHAR_NAMES[CHAPTER_OPPONENTS[index]]
+            var difficulty_name: String = "СЛОЖНО" if index == 4 else ("СРЕДНЕ" if index >= 2 else "ЛЕГКО")
+            info.text = "ПЕРЕД БОЕМ · " + CHAPTER_NAMES[index] + "\n\n" + CHAPTER_STORIES[index] + "\n\nПРОТИВНИК: " + opponent_name + "\nСЛОЖНОСТЬ: " + difficulty_name + "\n\n" + CHAPTER_BOSSES[index] + " ждёт тебя на арене."
+        else:
+            info.text = "Эта глава пока закрыта. Пройди предыдущую главу, чтобы открыть её."
 
 func _open_chapters() -> void:
     menu_panel.visible = false
     chapter_panel.visible = true
     settings_panel.visible = false
+    _show_chapter_info(campaign_option.get_selected_id())
     _play_sfx("ui")
 
 func _close_chapters() -> void:
@@ -576,7 +555,7 @@ func _start_selected_chapter() -> void:
         return
     campaign_chapter = index
     char1 = CHAPTER_HEROES[index]
-    char2 = 4 if index < 4 else 3
+    char2 = CHAPTER_OPPONENTS[index]
     char1_option.select(char1)
     char2_option.select(char2)
     if not tutorial_completed:
@@ -594,11 +573,12 @@ func _start_selected_chapter() -> void:
 func _launch_campaign_chapter(index: int) -> void:
     campaign_chapter = index
     char1 = CHAPTER_HEROES[index]
-    char2 = 4 if index < 4 else 3
+    char2 = CHAPTER_OPPONENTS[index]
     _start_game(Mode.CAMPAIGN)
     hp2 = 100.0 + float(index) * 12.0
     hp2_bar.max_value = hp2
-    bot_level = mini(2, int(index / 2))
+    # Chapters 1-2 are easy, 3-4 medium, and the Dark Prince finale is hard.
+    bot_level = 2 if index == 4 else (1 if index >= 2 else 0)
     _update_hud()
     status_text = CHAPTER_STORIES[index]
 
@@ -675,12 +655,9 @@ func _add_button(parent: BoxContainer, caption: String, action: Callable) -> But
 func _read_character_picks() -> void:
     char1 = clampi(char1_option.get_selected_id(), 0, CHAR_NAMES.size() - 1)
     char2 = clampi(char2_option.get_selected_id(), 0, CHAR_NAMES.size() - 1)
-    arena_index = clampi(arena_option.get_selected_id(), 0, ARENA_NAMES.size() - 1)
+    arena_index = 0
 
 func _fighter_type(character: int) -> int:
-    # New fighters are cosmetic variants of established balanced archetypes.
-    if character == 5: return 0
-    if character == 6: return 1
     return clampi(character, 0, 4)
 
 func _start_local() -> void:
@@ -718,6 +695,9 @@ func _show_tutorial_page() -> void:
 
 func _start_training() -> void:
     _read_character_picks()
+    # Training always teaches with the Knight, regardless of the menu selection.
+    char1 = 0
+    char1_option.select(0)
     _start_game(Mode.BOT)
     training = 0
     bot_level = 0
@@ -735,6 +715,18 @@ func _next_tutorial_page() -> void:
     tutorial_completed = true
     _save_progress()
     hint_label.text = "Обучение пройдено! Открыта Книга персонажей."
+    # If the player entered training while trying to start PvB or the campaign,
+    # continue to that selected mode once the tutorial is complete.
+    if pending_bot_start:
+        var launch_mode: int = pending_bot_mode
+        var launch_chapter: int = pending_campaign_index
+        pending_bot_start = false
+        if launch_mode == Mode.CAMPAIGN:
+            _launch_campaign_chapter(launch_chapter)
+        else:
+            _read_character_picks()
+            bot_level = bot_option.selected
+            _start_game(Mode.BOT)
 
 func _cancel_tutorial() -> void:
     tutorial_panel.visible = false
@@ -793,8 +785,8 @@ func _start_game(new_mode: int) -> void:
     training = -1
     if hint_label: hint_label.text = ""
     last_p1 = Vector2.ZERO
-    _disconnect_network()
     mode = new_mode
+    arena_index = 0
     p1 = Vector2(500, 470)
     p2 = Vector2(1100, 470)
     hp1 = 100
@@ -808,6 +800,7 @@ func _start_game(new_mode: int) -> void:
     ability_flash = [0.0, 0.0]
     fighter_motion = [0.0, 0.0]
     fighter_anim_time = [0.0, 0.0]
+    hit_flash = [0.0, 0.0]
     shadow_trail_timer = [0.0, 0.0]
     facing = [Vector2.RIGHT, Vector2.LEFT]
     roots = [0.0, 0.0]
@@ -828,40 +821,8 @@ func _start_game(new_mode: int) -> void:
     _play_sfx("ui")
     queue_redraw()
 
-func _host_online() -> void:
-    _read_character_picks()
-    _start_game(Mode.ONLINE)
-    peer = ENetMultiplayerPeer.new()
-    var err: Error = peer.create_server(2456, 1)
-    if err != OK:
-        status_label.text = "Не удалось открыть порт 2456: " + str(err)
-        _back_menu()
-        return
-    multiplayer.multiplayer_peer = peer
-    status_text = "Комната создана. Сообщи другу IP; UDP-порт 2456."
-    status_label.text = status_text
-
-func _join_online() -> void:
-    _read_character_picks()
-    var address: String = ip_input.text.strip_edges()
-    if address.is_empty(): address = "127.0.0.1"
-    _start_game(Mode.ONLINE)
-    peer = ENetMultiplayerPeer.new()
-    var err: Error = peer.create_client(address, 2456)
-    if err != OK:
-        status_label.text = "Не удалось подключиться: " + str(err)
-        _back_menu()
-        return
-    multiplayer.multiplayer_peer = peer
-    status_text = "Подключение к " + address
-
-func _disconnect_network() -> void:
-    if multiplayer.multiplayer_peer != null:
-        multiplayer.multiplayer_peer.close()
-        multiplayer.multiplayer_peer = null
-
 func _back_menu() -> void:
-    _disconnect_network()
+    pending_bot_start = false
     mode = Mode.MENU
     game_layer.visible = false
     menu_panel.visible = true
@@ -873,6 +834,17 @@ func _back_menu() -> void:
     _play_music("menu")
     _sync_fighter_sprites(Time.get_ticks_msec() * 0.001)
     queue_redraw()
+
+func _input(event: InputEvent) -> void:
+    if mode == Mode.MENU:
+        return
+    if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+        _back_menu()
+        get_viewport().set_input_as_handled()
+    elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+        # Xbox Menu and PlayStation Options use Godot's standard Start mapping.
+        _back_menu()
+        get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
     view.sync(self)
@@ -922,6 +894,7 @@ func _process(delta: float) -> void:
         ability_cd[i] = max(0.0, ability_cd[i] - delta)
         attack_flash[i] = max(0.0, attack_flash[i] - delta)
         ability_flash[i] = max(0.0, ability_flash[i] - delta)
+        hit_flash[i] = max(0.0, hit_flash[i] - delta)
         roots[i] = max(0.0, roots[i] - delta)
     _update_dark_zones(delta)
 
@@ -962,8 +935,6 @@ func _process(delta: float) -> void:
         if _p2_ability_pressed(): _ability(1)
     elif mode == Mode.BOT or mode == Mode.CAMPAIGN:
         _bot_update(delta)
-    elif mode == Mode.ONLINE:
-        if not multiplayer.is_server(): _send_remote_state()
 
     if roots[0] <= 0 and _p1_attack_pressed(): _melee(0)
     if _p1_ability_pressed(): _ability(0)
@@ -1038,7 +1009,7 @@ func _bot_update(delta: float) -> void:
     var skill_range: float = [240.0, 170.0, 255.0, 200.0, 300.0][_fighter_type(char2)]
     bot_think -= delta
     if bot_think <= 0.0:
-        bot_think = [0.4, 0.22, 0.1][bot_level]
+        bot_think = [0.72, 0.32, 0.12][bot_level]
         var aim: Vector2 = (p1 + velocity.limit_length(400.0) * 0.12 * bot_level - p2).normalized()
         var side: Vector2 = aim.orthogonal() * (1.0 if sin(round_time * 1.7) > 0.0 else -1.0)
         bot_dir = aim
@@ -1051,11 +1022,14 @@ func _bot_update(delta: float) -> void:
         if ((p2 - Vector2(800, 450)) / Vector2(370, 285)).length() > 0.9:
             bot_dir = (bot_dir + (Vector2(800, 450) - p2).normalized()).normalized()
     if roots[1] <= 0.0 and (dist > reach * 0.7 or attack_cd[1] > 0.15):
-        p2 = _clamp_player(p2 + bot_dir * _speed(char2) * [0.6, 0.82, 1.0][bot_level] * delta)
+        p2 = _clamp_player(p2 + bot_dir * _speed(char2) * [0.48, 0.76, 1.0][bot_level] * delta)
         facing[1] = bot_dir
         fighter_motion[1] = 1.0
-    if attack_cd[1] <= 0.0 and dist < reach: _melee(1)
-    if ability_cd[1] <= 0.0 and dist < skill_range and randf() < delta * [0.5, 1.5, 4.0][bot_level]: _ability(1)
+    var easy_attack_reach: float = reach * (0.78 if bot_level == 0 else 1.0)
+    if attack_cd[1] <= 0.0 and dist < easy_attack_reach:
+        _melee(1)
+    if ability_cd[1] <= 0.0 and dist < skill_range and randf() < delta * [0.10, 1.2, 4.0][bot_level]:
+        _ability(1)
 
 func _melee(player: int) -> void:
     if attack_cd[player] > 0: return
@@ -1140,6 +1114,7 @@ func _update_dark_zones(delta: float) -> void:
 
 func _damage(player: int, amount: float) -> void:
     _play_sfx("hit")
+    hit_flash[player] = 0.28
     if player == 0:
         if mode == Mode.CAMPAIGN: amount *= 1.0 + float(campaign_chapter) * 0.08
         hp1 = max(0.0, hp1-amount)
@@ -1165,16 +1140,6 @@ func _update_hud() -> void:
     timer_label.text = "%02d:%02d" % [int(round_time/60), int(round_time)%60]
     if combat_status_label != null:
         combat_status_label.text = status_text if (hp1 <= 0.0 or hp2 <= 0.0 or round_time <= 0.0) else ""
-
-func _send_remote_state() -> void:
-    net_send_timer += get_process_delta_time()
-    if net_send_timer > 0.05:
-        net_send_timer = 0
-        rpc_id(1, "_receive_remote_position", p1)
-
-@rpc("any_peer","call_remote","unreliable")
-func _receive_remote_position(pos: Vector2) -> void:
-    if multiplayer.is_server(): p2 = _clamp_player(pos)
 
 func _setup_fighter_sprites() -> void:
     var normal_shader: Shader = load("res://shaders/fighter_surface.gdshader") as Shader
@@ -1221,10 +1186,14 @@ func _sync_fighter_sprites(tick: float) -> void:
         var width: float = (176.0 if character_index == 4 else 184.0) * pulse
         var height: float = (230.0 if character_index == 4 else 236.0) * pulse
         var attack_ratio: float = clampf(attack_flash[player_index] / 0.22, 0.0, 1.0)
+        var attack_progress: float = 1.0 - attack_ratio
+        var attack_pose: float = sin(attack_progress * PI)
         var ability_ratio: float = clampf(ability_flash[player_index] / 0.45, 0.0, 1.0)
-        var lunge: Vector2 = facing[player_index] * attack_ratio * 25.0
-        var recoil: float = sin(attack_ratio * PI) * 0.075
-        var stride: float = sin(phase) * (0.065 if moving else 0.018)
+        var hit_ratio: float = clampf(hit_flash[player_index] / 0.28, 0.0, 1.0)
+        var lunge: Vector2 = facing[player_index] * attack_pose * 34.0
+        var recoil: float = attack_pose * 0.11
+        var hit_recoil: Vector2 = -facing[player_index] * hit_ratio * 16.0
+        var stride: float = sin(phase) * (0.085 if moving else 0.012)
         var tilt: float = clampf(facing[player_index].x * 0.075, -0.075, 0.075)
         if archetype == 1:
             tilt += sin(phase) * 0.035
@@ -1232,11 +1201,18 @@ func _sync_fighter_sprites(tick: float) -> void:
             tilt += sin(tick * 1.9 + float(player_index)) * 0.025
         var texture_size: Vector2 = CHAR_TEXTURES[character_index].get_size()
         fighter.texture = CHAR_TEXTURES[character_index]
-        fighter.modulate = Color.WHITE if character_index < 5 else (Color("#fff0b8") if character_index == 5 else Color("#b5f5ff"))
-        fighter.position = Vector2(positions[player_index].x + sway + lunge.x, positions[player_index].y - bob + lunge.y - height * 0.03)
-        var squash: float = 1.0 - absf(stride) * 0.35 + recoil
-        fighter.scale = Vector2(width / texture_size.x * (1.0 + stride), height / texture_size.y * squash)
-        fighter.rotation = tilt + sin(phase * 0.5) * 0.018 - ability_ratio * 0.025
+        fighter.modulate = Color.WHITE
+        fighter.position = Vector2(positions[player_index].x + sway + lunge.x + hit_recoil.x, positions[player_index].y - bob + lunge.y + hit_recoil.y - height * 0.03)
+        var squash: float = 1.0 - absf(stride) * 0.42 + recoil - hit_ratio * 0.06
+        var stretch: float = 1.0 + attack_pose * 0.055
+        fighter.scale = Vector2(width / texture_size.x * (1.0 + stride) * stretch, height / texture_size.y * squash / stretch)
+        var windup_tilt: float = -0.12 * (1.0 - attack_progress / 0.22) if attack_progress < 0.22 else 0.0
+        fighter.rotation = tilt + sin(phase * 0.5) * 0.025 + windup_tilt - attack_pose * 0.08 - ability_ratio * 0.035 + hit_ratio * 0.10
+        fighter.flip_h = facing[player_index].x < -0.15
+        if hit_ratio > 0.0:
+            fighter.modulate = Color(1.0, 0.62 + 0.38 * (1.0 - hit_ratio), 0.62 + 0.38 * (1.0 - hit_ratio), 1.0)
+        else:
+            fighter.modulate = Color.WHITE
         fighter.visible = mode != Mode.MENU
         var shader_material: ShaderMaterial = fighter_materials[player_index]
         var desired_shader: Shader = (get_meta("prince_fighter_shader") as Shader) if archetype == 4 else (get_meta("normal_fighter_shader") as Shader)
@@ -1245,7 +1221,7 @@ func _sync_fighter_sprites(tick: float) -> void:
                 shader_material.shader = desired_shader
             shader_material.set_shader_parameter("time", tick)
             shader_material.set_shader_parameter("accent_color", CHAR_COLORS[character_index])
-            shader_material.set_shader_parameter("intensity", 1.0 if archetype == 4 else (0.72 if character_index >= 5 else 0.38))
+            shader_material.set_shader_parameter("intensity", 1.0 if archetype == 4 else 0.38)
 
 func _draw_fighter_sprite(player: int, world_pos: Vector2, character: int, tick: float) -> void:
     # Painterly 512x640 transparent character art, animated with a subtle idle/breath cycle.
